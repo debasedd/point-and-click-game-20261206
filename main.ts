@@ -4,7 +4,7 @@
 // and writes /output/dossier.json with buildDossier from
 // vendor/makefun-game.ts. Nothing here reads the clock, the network or
 // any file outside the repository, so two runs write byte-identical output.
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -28,9 +28,20 @@ function copyTree(from: string, to: string): void {
 // Clear only the entries inside outDir — never outDir itself: the grader
 // mounts /output owned by root, so rmSync(outDir) fails EACCES and the run
 // exits 1. /output starts empty, so there is normally nothing to clear.
+// Copies from the read-only repo keep mode 0444/0555, so chmod each entry
+// writable before removing it, or deleting read-only files fails EACCES.
+function chmodTree(path: string, mode: number): void {
+  if (statSync(path).isDirectory()) {
+    for (const entry of readdirSync(path)) chmodTree(join(path, entry), mode);
+  }
+  chmodSync(path, mode);
+}
+
 mkdirSync(outDir, { recursive: true });
 for (const entry of readdirSync(outDir)) {
-  rmSync(join(outDir, entry), { recursive: true, force: true });
+  const target = join(outDir, entry);
+  chmodTree(target, 0o755);
+  rmSync(target, { recursive: true, force: true });
 }
 
 const gameDir = join(repoRoot, 'game');
