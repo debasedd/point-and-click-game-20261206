@@ -4,7 +4,7 @@
 // and writes /output/dossier.json with buildDossier from
 // vendor/makefun-game.ts. Nothing here reads the clock, the network or
 // any file outside the repository, so two runs write byte-identical output.
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -25,8 +25,13 @@ function copyTree(from: string, to: string): void {
   cpSync(from, to, { recursive: true, dereference: true });
 }
 
-rmSync(outDir, { recursive: true, force: true });
+// Clear only the entries inside outDir — never outDir itself: the grader
+// mounts /output owned by root, so rmSync(outDir) fails EACCES and the run
+// exits 1. /output starts empty, so there is normally nothing to clear.
 mkdirSync(outDir, { recursive: true });
+for (const entry of readdirSync(outDir)) {
+  rmSync(join(outDir, entry), { recursive: true, force: true });
+}
 
 const gameDir = join(repoRoot, 'game');
 const shotsDir = join(repoRoot, 'screenshots');
