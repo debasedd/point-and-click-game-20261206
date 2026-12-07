@@ -37,6 +37,19 @@ function chmodTree(path: string, mode: number): void {
   chmodSync(path, mode);
 }
 
+// Normalize modes inside outDir: the grader reads /output as another user,
+// so every file must be 0644 and every directory 0755 by the time we exit.
+// Copies from the read-only repo keep 0444/0555, and dossier.json takes the
+// umask (0660 here). Never chmod outDir itself — it is root-owned (EPERM).
+function normalizeOutput(path: string): void {
+  if (statSync(path).isDirectory()) {
+    for (const entry of readdirSync(path)) normalizeOutput(join(path, entry));
+    chmodSync(path, 0o755);
+  } else {
+    chmodSync(path, 0o644);
+  }
+}
+
 mkdirSync(outDir, { recursive: true });
 for (const entry of readdirSync(outDir)) {
   const target = join(outDir, entry);
@@ -54,4 +67,5 @@ copyTree(shotsDir, join(outDir, 'screenshots'));
 
 const dossier = buildDossier(outDir, caps);
 writeFileSync(join(outDir, 'dossier.json'), dossier);
+for (const entry of readdirSync(outDir)) normalizeOutput(join(outDir, entry));
 console.log(`wrote ${outDir}/dossier.json (${dossier.length} bytes)`);
